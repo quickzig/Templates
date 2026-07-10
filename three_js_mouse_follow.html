@@ -1,0 +1,112 @@
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<div id="canvas-container" style="width: 100%; height: 600px; background: #0a0a0a; border-radius: var(--radius); overflow: hidden;"></div>
+<p style="margin-top: 1rem; font-size: 14px; color: var(--text-secondary); text-align: center;">Move your mouse around to see the effect</p>
+
+<script>
+  let scene, camera, renderer, plane;
+  let mouseX = 0, mouseY = 0;
+  
+  function init() {
+    const container = document.getElementById('canvas-container');
+    
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0a0a0a);
+    
+    camera = new THREE.PerspectiveCamera(75, window.innerWidth / 600, 0.1, 1000);
+    camera.position.z = 2;
+    
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, 600);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    container.appendChild(renderer.domElement);
+    
+    // Custom vertex shader
+    const vertexShader = `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `;
+    
+    // Custom fragment shader - creates a reactive glow effect
+    const fragmentShader = `
+      uniform vec2 uMouse;
+      varying vec2 vUv;
+      
+      void main() {
+        vec2 center = vUv - 0.5;
+        vec2 mousePos = uMouse - 0.5;
+        
+        float distToMouse = distance(center, mousePos);
+        float distToCenter = distance(center, vec2(0.0));
+        
+        // Create a glow that follows the mouse
+        vec3 color1 = vec3(0.1, 0.5, 1.0); // Blue
+        vec3 color2 = vec3(1.0, 0.2, 0.8); // Pink
+        
+        // Blend based on distance to mouse
+        float mouseFactor = smoothstep(0.5, 0.0, distToMouse);
+        vec3 mouseGlow = mix(color2, color1, mouseFactor);
+        
+        // Add some radial variation
+        float radial = sin(distToCenter * 10.0) * 0.5 + 0.5;
+        
+        // Combine effects
+        float brightness = mouseFactor * 0.8 + radial * 0.3;
+        vec3 finalColor = mix(mouseGlow, vec3(0.05, 0.1, 0.2), 1.0 - brightness);
+        
+        gl_FragColor = vec4(finalColor, 1.0);
+      }
+    `;
+    
+    // Create material with custom shaders
+    const material = new THREE.ShaderMaterial({
+      vertexShader,
+      fragmentShader,
+      uniforms: {
+        uMouse: { value: new THREE.Vector2(0.5, 0.5) }
+      }
+    });
+    
+    // Create a simple plane geometry
+    const geometry = new THREE.PlaneGeometry(4, 3, 64, 64);
+    plane = new THREE.Mesh(geometry, material);
+    scene.add(plane);
+    
+    // Mouse tracking
+    document.addEventListener('mousemove', (e) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouseX = (e.clientX - rect.left) / rect.width;
+      mouseY = 1.0 - (e.clientY - rect.top) / rect.height;
+      material.uniforms.uMouse.value.set(mouseX, mouseY);
+    });
+    
+    // Handle window resize
+    window.addEventListener('resize', () => {
+      const newWidth = window.innerWidth;
+      const newHeight = 600;
+      camera.aspect = newWidth / newHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(newWidth, newHeight);
+    });
+    
+    animate();
+  }
+  
+  function animate() {
+    requestAnimationFrame(animate);
+    
+    // Subtle rotation for visual interest
+    plane.rotation.z += 0.0001;
+    
+    renderer.render(scene, camera);
+  }
+  
+  // Start when page loads
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+</script>
